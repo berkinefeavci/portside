@@ -29,6 +29,37 @@ struct HistoryPage: View {
     }
 
     var body: some View {
+        if appState.isPro { historyBody } else { lockedBody }
+    }
+
+    private var lockedBody: some View {
+        VStack(spacing: 0) {
+            PanelPageHeader(title: "History", back: back)
+            PanelDivider()
+            VStack(spacing: 8) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.tertiary)
+                Text("History is part of Portside Pro")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.secondary)
+                let count = appState.allHistory.count
+                Text(count == 0
+                     ? "Closed servers stay here, one click from running again."
+                     : "Portside keeps remembering your servers (\(count) so far). They are all here when you get Pro.")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.tertiary)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 250)
+                Button("See Pro") { appState.requestedPage = .pro }
+                    .buttonStyle(PanelButtonStyle(prominent: true))
+                    .padding(.top, 6)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var historyBody: some View {
         VStack(spacing: 0) {
             PanelPageHeader(title: "History", back: back)
             searchField

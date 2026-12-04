@@ -2,6 +2,8 @@
 
 Portside has no analytics, crash reporting or update checks of its own; "Check for Updates" only opens the releases page in your browser.
 
+**Pro** keys are checked on your Mac with a public key built into the app; nothing is sent to check them. "Get Pro" and "Lost your license?" open a web page in your browser only when you click them. The key, and the trial's start date, are kept in the app's settings (UserDefaults).
+
 **Site previews** are the one exception to "nothing leaves your Mac": to take a picture of a running server's page, Portside opens `http://localhost:<port>` in a hidden web view for a few seconds, then empties it. The page behaves as it would in a browser tab, so any fonts, scripts or analytics it loads from the internet are loaded then too. The web view only opens `http(s)://localhost`, `127.0.0.1` or `[::1]` and cancels navigation anywhere else, opens no new windows, allows no downloads, camera or microphone, and keeps no cookies or other site data between pictures. Turn **Site previews** off in Settings to stop this; doing so also deletes the saved pictures.
 
 ## Stored on your Mac

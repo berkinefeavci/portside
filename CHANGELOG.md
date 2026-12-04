@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Portside Pro** (one-time, pay what you like from $1): Restart, Recently Closed and History, and site previews are Pro. The port list and Stop stay free. Keys (`BEA1-…`) are verified offline; `portside://activate?key=…` or Settings → Portside Pro activates them. Anyone who used Portside before 1.1 gets Pro for free, permanently; new installs get a 7-day trial, then the free version. History keeps being recorded on the free version.
+
 - A failed restart stays on its card, with the reason, until you dismiss it, and can be retried from there.
 - Go and Cargo servers (`go run`, `cargo run`) are found and restarted with `go run` / `cargo run`.
 - Scanning can no longer freeze on a command with a lot of output or one that hangs, and a scan that fails keeps what is shown instead of reporting every server as stopped.

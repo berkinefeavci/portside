@@ -4,6 +4,7 @@ struct SettingsPage: View {
     let isVisible: Bool
     let back: () -> Void
     let about: () -> Void
+    let pro: () -> Void
 
     @Environment(AppState.self) private var appState
     @State private var launchAtLogin = LoginItem.isEnabled
@@ -19,6 +20,9 @@ struct SettingsPage: View {
 
         VStack(spacing: 0) {
             PanelPageHeader(title: "Settings", back: back)
+            PanelDivider()
+
+            PanelRow("Portside Pro", detail: proDetail, action: pro)
             PanelDivider()
 
             PanelToggleRow("Open at login", isOn: $launchAtLogin)
@@ -42,7 +46,11 @@ struct SettingsPage: View {
             PanelToggleRow("Open in browser after reopening", isOn: $appState.openBrowserAfterReopen)
             PanelDivider()
 
-            PanelToggleRow("Site previews", note: "Pictures of each page, kept on this Mac", isOn: $previews)
+            PanelToggleRow("Site previews",
+                           note: appState.isPro ? "Pictures of each page, kept on this Mac" : "Part of Portside Pro",
+                           isOn: $previews)
+                .disabled(!appState.isPro)
+                .opacity(appState.isPro ? 1 : 0.5)
             PanelDivider()
 
             PanelToggleRow("Keyboard shortcuts",
@@ -119,6 +127,14 @@ struct SettingsPage: View {
         }
     }
 
+    private var proDetail: String {
+        switch ProAccess.status() {
+        case .earlyAdopter, .licensed: String(localized: "On")
+        case .trial(let days): String(localized: "Trial · \(days) d left")
+        case .free: String(localized: "Free")
+        }
+    }
+
     private func apply(_ enabled: Bool) {
         guard enabled != LoginItem.isEnabled else { return }
         do {
@@ -150,7 +166,7 @@ struct AboutPage: View {
                 Text(verbatim: AppInfo.version)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                Text("Your local dev servers, with a memory. Free and open source under the MIT license.")
+                Text("Your local dev servers, with a memory. The source is open under the MIT license; Pro features are paid.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
