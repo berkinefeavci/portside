@@ -513,9 +513,11 @@ final class ScanStateTests: XCTestCase {
         original = HistoryStore.directory
         temp = FileManager.default.temporaryDirectory.appendingPathComponent("PortsideTests-\(UUID().uuidString)")
         HistoryStore.directory = temp
+        ProAccess.override = .licensed
     }
 
     override func tearDown() {
+        ProAccess.override = nil
         HistoryStore.directory = original
         try? FileManager.default.removeItem(at: temp)
     }
@@ -587,6 +589,31 @@ final class ScanStateTests: XCTestCase {
             scanned: [server(port: 3000, pid: 99)], previous: [gone], restartStates: [3000: .failed("x")]
         )
         XCTAssertEqual(back.map(\.pid), [99], "a server that is back replaces the old row")
+    }
+
+    @MainActor
+    func testFreeVersionDoesNotRestartOrReopenAndPointsAtPro() async {
+        ProAccess.override = .free
+        let state = AppState(polling: false)
+        let site = server()
+        await state.apply(servers: [site], simulators: [])
+
+        state.restart(site)
+        XCTAssertNil(state.restartStates[site.port], "restart is Pro: nothing starts")
+        XCTAssertEqual(state.requestedPage, .pro)
+
+        state.requestedPage = nil
+        let closed = HistoryEntry(
+            id: "closed", projectName: "Old", projectPath: "/tmp/old", port: 4000, framework: .vite,
+            executable: "/usr/bin/true", arguments: [], environment: [:], displayCommand: "true",
+            customCommand: nil, firstSeen: Date(), lastSeen: Date(), lastStopped: Date(), lastStarted: nil, runCount: 1, isPinned: false)
+        state.history[closed.id] = closed
+        state.reopen(closed)
+        XCTAssertNil(state.openStates[closed.id], "reopening a closed server is Pro")
+        XCTAssertEqual(state.requestedPage, .pro)
+
+        ProAccess.override = .trial(daysLeft: 3)
+        XCTAssertTrue(state.requirePro(), "the trial has Pro")
     }
 
     @MainActor

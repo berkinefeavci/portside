@@ -10,11 +10,12 @@ struct PreviewThumb: View {
     /// Shown on the stand-in; left out where the thumbnail is too small to read it.
     var title: String?
     var dimmed = false
+    @Environment(AppState.self) private var appState
 
     static let aspect: CGFloat = 16.0 / 10.0
 
     var body: some View {
-        let image = entryID.flatMap { PreviewStore.shared.image(for: $0) }
+        let image = appState.isPro ? entryID.flatMap { PreviewStore.shared.image(for: $0) } : nil
         Color.clear
             .aspectRatio(Self.aspect, contentMode: .fit)
             .overlay {
@@ -165,7 +166,8 @@ struct RunningCard: View {
                 .overlay(alignment: .topTrailing) {
                     if isHovered && !isRestarting {
                         HStack(spacing: 4) {
-                            SmallGlassButton(symbol: "arrow.clockwise", help: "Restart") { appState.restart(server) }
+                            SmallGlassButton(symbol: appState.isPro ? "arrow.clockwise" : "lock.fill",
+                                             help: appState.isPro ? "Restart" : "Restart (Pro)") { appState.restart(server) }
                             if isFailed {
                                 SmallGlassButton(symbol: "xmark", help: "Dismiss", tint: .alert) { appState.dismissFailed(server) }
                             } else {

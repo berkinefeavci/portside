@@ -2,11 +2,23 @@
 
 🇬🇧 [English README](README.md)
 
-**Yerel geliştirme sunucuların, hafızasıyla.** Portside, Mac'inde çalışan her geliştirme sunucusunu gösteren ve kapandıktan sonra da hatırlayan küçük, ücretsiz ve açık kaynak bir menü çubuğu uygulamasıdır. Terminali yanlışlıkla mı kapattın, Mac'i mi yeniden başlattın? Tek tıkla sunucu aynı komut, klasör ve ortamla yeniden başlar.
+**Yerel geliştirme sunucuların, hafızasıyla.** Portside, Mac'inde çalışan her geliştirme sunucusunu gösteren ve kapandıktan sonra da hatırlayan küçük, açık kaynak bir menü çubuğu uygulamasıdır (kullanımı ücretsiz; birkaç özellik Pro'dur). Terminali yanlışlıkla mı kapattın, Mac'i mi yeniden başlattın? Tek tıkla sunucu aynı komut, klasör ve ortamla yeniden başlar.
 
 <p align="center">
   <img src="docs/screenshots/panel-tr.png" alt="Portside paneli" width="340">
 </p>
+
+## Ücretsiz ve Pro
+
+Kaynak kodu açık (MIT) ve uygulama ücretsiz kullanılır. Pro tek seferlik, abonelik yok: istediğin kadar öde, en az 1 $.
+
+- **Ücretsiz:** çalışan sunucuların port listesi ve Durdur (Tümünü Durdur dahil).
+- **Pro:** Yeniden başlat, Yakın zamanda kapananlar ve Geçmiş (kapanan sunucuyu yeniden başlatma), site önizlemeleri.
+- **Erken kullanıcılar:** Portside'ı 1.1'den önce kullandıysan Pro kalıcı ve ücretsiz senin.
+- **Yeni kurulumlar** 7 gün Pro dener, sonra ücretsiz sürüme geçer. Ücretsiz sürümde de geçmiş kaydedilmeye devam eder; satın alınca hiçbir şey kaybolmaz.
+- Anahtar Mac'inde, internetsiz doğrulanır. **Pro'yu al** ve **Lisansımı kaybettim** yalnız tıkladığında bir web sayfası açar.
+
+Kod MIT lisanslı olduğundan kendin derleyebilirsin; Pro'yu satın almak emeği desteklemenin yoludur.
 
 ## Özellikler
 
@@ -51,4 +63,4 @@ Portside analiz verisi toplamaz, kendine ait hiçbir sunucuya bağlanmaz. **Site
 
 [Blink](https://github.com/megootronic/Blink)'ten (mo.software, MIT) esinlenildi ve kodunun bir kısmı kullanıldı; bkz. [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-[MIT](LICENSE) © 2026 Berkin Efe Avcı. Portside ücretsizdir ve ücretsiz kalacak.
+[MIT](LICENSE) © 2026 Berkin Efe Avcı. Kaynak kodu açık kalır; Pro özellikleri ücretlidir ([Ücretsiz ve Pro](#ücretsiz-ve-pro)).

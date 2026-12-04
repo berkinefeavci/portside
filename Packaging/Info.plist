@@ -19,14 +19,25 @@
 		<string>en</string>
 		<string>tr</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>io.github.berkinefeavci.portside.activate</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>portside</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleName</key>
 	<string>Portside</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.1</string>
+	<string>1.1.0</string>
 	<key>CFBundleVersion</key>
-	<string>2</string>
+	<string>3</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>LSMinimumSystemVersion</key>

@@ -25,6 +25,27 @@ final class AppState {
     /// The history entry whose command is open in the editor page, if any.
     var editingEntryID: String?
 
+    /// A page the panel should switch to (a locked feature points at Pro); the panel clears it.
+    var requestedPage: PanelView.Page?
+    /// What the last activation attempt (link or pasted key) came to; shown on the Pro page.
+    var activationResult: ActivationResult?
+
+    enum ActivationResult: Equatable { case activated, invalid }
+
+    /// Bumped when the license changes or the panel opens, so views that ask `isPro` redraw
+    /// (a trial can end while Portside keeps running).
+    private(set) var proRevision = 0
+    var isPro: Bool { _ = proRevision; return ProAccess.isPro }
+    @ObservationIgnored private var proObserver: NSObjectProtocol?
+
+    /// Free version: the action doesn't run, the panel shows what Pro is instead.
+    @discardableResult
+    func requirePro() -> Bool {
+        if ProAccess.isPro { return true }
+        requestedPage = .pro
+        return false
+    }
+
     var openBrowserAfterReopen: Bool = Defaults.bool("openBrowserAfterReopen", default: true) {
         didSet { UserDefaults.standard.set(openBrowserAfterReopen, forKey: "openBrowserAfterReopen") }
     }
@@ -47,7 +68,10 @@ final class AppState {
 
     /// Set by the menu bar controller while the panel is on screen.
     @ObservationIgnored var isPanelOpen = false {
-        didSet { if oldValue != isPanelOpen { restartPolling() } }
+        didSet {
+            if oldValue != isPanelOpen { restartPolling() }
+            if isPanelOpen { proRevision += 1 }
+        }
     }
 
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -71,6 +95,10 @@ final class AppState {
         let loaded = HistoryStore.read()
         history = loaded.entries
         historyNotice = loaded.notice
+
+        proObserver = NotificationCenter.default.addObserver(forName: ProAccess.didChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.proRevision += 1 }
+        }
 
         guard polling else { return }
         restartPolling(refreshingFirst: true)
@@ -225,6 +253,7 @@ final class AppState {
     /// Captures pages of running servers whose picture is older than `maxAge`,
     /// giving a fresh server a few seconds to finish its first build.
     func refreshPreviews(maxAge: TimeInterval) {
+        guard ProAccess.isPro else { return }
         let now = Date()
         for server in visibleServers {
             guard let id = pidKeys[server.pid] else { continue }
@@ -429,6 +458,8 @@ final class AppState {
 
     func reopen(_ entry: HistoryEntry) {
         guard openStates[entry.id] != .working else { return }
+        // Opening a running server's page is free; starting a closed one again is Pro.
+        if !runningKeys.contains(entry.id), !requirePro() { return }
 
         if runningKeys.contains(entry.id) {
             if let server = servers.first(where: { pidKeys[$0.pid] == entry.id }) { openInBrowser(server) }
@@ -562,7 +593,7 @@ final class AppState {
     }
 
     func restart(_ server: DevServer) {
-        guard restartStates[server.port] != .working else { return }
+        guard restartStates[server.port] != .working, requirePro() else { return }
         restartedPIDs[server.port] = server.pid
         guard let id = entryID(forRowOf: server), let entry = history[id], let command = entry.launchCommand else {
             withAnimation { restartStates[server.port] = .failed(String(localized: "Couldn't read the original command.")) }
