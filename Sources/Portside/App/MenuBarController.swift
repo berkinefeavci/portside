@@ -25,6 +25,12 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
         // drops its labels to near-black and they vanish into the material.
         NSApp.appearance = NSAppearance(named: .darkAqua)
 
+        // Before anything creates the data folder or settings: a Mac that ran Portside before Pro
+        // keeps Pro for free, a new install starts the 7-day trial.
+        if !SelfTest.isHeadlessRun {
+            ProAccess.bootstrapIfNeeded(supportDirectory: HistoryStore.directory)
+        }
+
         appState = AppState()
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
@@ -69,7 +75,7 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
 
         HotKeys.install([
             .togglePanel: { [weak self] in self?.togglePanel() },
-            .reopenLastClosed: { [weak self] in self?.appState.reopenLastClosed() },
+            .reopenLastClosed: { [weak self] in self?.reopenLastClosedFromShortcut() },
         ])
 
         if SelfTest.runIfRequested(appState, scrollActivity) { return }
@@ -79,6 +85,29 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
             UserDefaults.standard.set(true, forKey: "hasLaunchedBefore")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.openPanel() }
         }
+    }
+
+    /// ⌃⌥⌘T. Without Pro it opens the panel on the Pro page instead of doing nothing.
+    private func reopenLastClosedFromShortcut() {
+        guard ProAccess.isPro else {
+            appState.requestedPage = .pro
+            if !(panel.isVisible && panel.alphaValue > 0) { openPanel() }
+            return
+        }
+        appState.reopenLastClosed()
+    }
+
+    /// portside://activate?key=BEA1-… from the page shown after paying.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let key = urls.lazy.compactMap(ProAccess.key(fromActivationURL:)).first else { return }
+        // A link that launches Portside could in principle arrive before the panel exists.
+        guard appState != nil, panel != nil else {
+            DispatchQueue.main.async { [weak self] in self?.application(application, open: urls) }
+            return
+        }
+        appState.activationResult = ProAccess.activate(key) ? .activated : .invalid
+        appState.requestedPage = .pro
+        if !(panel.isVisible && panel.alphaValue > 0) { openPanel() }
     }
 
     /// Follows the running count and the busy state: runs once now, and again each time one of

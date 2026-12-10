@@ -22,7 +22,11 @@ struct ServerMenu: View {
             }
         }
         Divider()
-        Button("Restart") { appState.restart(server) }
+        if appState.isPro {
+            Button("Restart") { appState.restart(server) }
+        } else {
+            Button("Restart (Pro)") { appState.restart(server) }
+        }
         Button("Stop") { appState.stop(server) }
         Divider()
         Button("Hide This Project") { appState.ignore(projectPath: server.projectPath) }

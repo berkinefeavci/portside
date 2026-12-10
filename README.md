@@ -2,7 +2,7 @@
 
 🇹🇷 [Türkçe README](README.tr.md)
 
-**Your local dev servers, with a memory.** Portside is a small, free and open-source macOS menu bar app that shows every dev server running on your Mac, and remembers each one after it stops. Closed a terminal by mistake? Rebooted? One click starts the server again, with the same command, folder and environment it ran with before.
+**Your local dev servers, with a memory.** Portside is a small, open-source macOS menu bar app (free to use; a few features are Pro) that shows every dev server running on your Mac, and remembers each one after it stops. Closed a terminal by mistake? Rebooted? One click starts the server again, with the same command, folder and environment it ran with before.
 
 <p align="center">
   <a href="../../releases/latest"><img alt="Download the latest release" src="https://img.shields.io/github/v/release/berkinefeavci/portside?label=Download&style=for-the-badge"></a>
@@ -13,6 +13,18 @@
 <p align="center">
   <img src="docs/screenshots/hero.png" alt="Portside in the menu bar: running servers and recently closed servers, each with a picture of its page">
 </p>
+
+## Free and Pro
+
+The source is open (MIT) and the app is free to use. Pro is a one-time purchase, with no subscription: pay what you like, from $1.
+
+- **Free:** the list of running servers with their ports, and Stop (including Stop All).
+- **Pro:** Restart, Recently Closed and History (start a closed server again), and site previews.
+- **Early users:** if you used Portside before 1.1, Pro is yours for free, permanently.
+- **New installs** get a 7-day Pro trial, then the free version. History keeps being recorded on the free version, so nothing is lost when you buy.
+- Keys are checked on your Mac, offline. **Get Pro** and **Lost your license?** only open a web page when you click them.
+
+Because the code is MIT-licensed you can build it yourself, license check included; buying Pro is how you support the work.
 
 ## Features
 
@@ -113,4 +125,4 @@ Portside is inspired by [Blink](https://github.com/megootronic/Blink) by mo.soft
 
 ## License
 
-[MIT](LICENSE) © 2026 Berkin Efe Avcı. Portside is free and will stay free.
+[MIT](LICENSE) © 2026 Berkin Efe Avcı. The source stays open; Pro features are paid (see [Free and Pro](#free-and-pro)).

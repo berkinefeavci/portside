@@ -7,8 +7,9 @@ struct PanelView: View {
     @Environment(AppState.self) private var appState
     @State private var page: Page = .main
     @State private var returnPage: Page = .main
+    @State private var returnFromPro: Page = .main
 
-    enum Page { case main, history, settings, about, editCommand }
+    enum Page { case main, history, settings, about, editCommand, pro }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -19,9 +20,13 @@ struct PanelView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
                 .panelPage(isActive: page == .history, restingOffset: 24)
 
-            SettingsPage(isVisible: page == .settings, back: { page = .main }, about: { page = .about })
+            SettingsPage(isVisible: page == .settings, back: { page = .main }, about: { page = .about }, pro: { returnFromPro = .settings; page = .pro })
                 .frame(maxHeight: .infinity, alignment: .top)
                 .panelPage(isActive: page == .settings, restingOffset: 24)
+
+            ProPage(isVisible: page == .pro) { page = returnFromPro }
+                .frame(maxHeight: .infinity, alignment: .top)
+                .panelPage(isActive: page == .pro, restingOffset: 24)
 
             AboutPage { page = .settings }
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -40,6 +45,12 @@ struct PanelView: View {
             } else if previous != nil {
                 page = returnPage
             }
+        }
+        .onChange(of: appState.requestedPage) { _, requested in
+            guard let requested else { return }
+            appState.requestedPage = nil
+            if requested == .pro, page != .pro { returnFromPro = page == .editCommand ? .main : page }
+            page = requested
         }
         .onReceive(NotificationCenter.default.publisher(for: .panelClosed)) { _ in
             appState.editingEntryID = nil
@@ -102,7 +113,7 @@ private extension PanelView {
             Spacer()
 
             HStack(spacing: 6) {
-                if let last = appState.lastClosed {
+                if appState.isPro, let last = appState.lastClosed {
                     HeaderButton(symbol: "arrow.uturn.backward", help: "Reopen last closed: \(last.projectName)") {
                         appState.reopenLastClosed()
                     }
@@ -122,7 +133,7 @@ private extension PanelView {
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if appState.visibleServers.isEmpty && appState.simulators.isEmpty && appState.allHistory.isEmpty {
-            EmptyStateView()
+            EmptyStateView(remembers: appState.isPro)
                 .transition(.opacity)
         } else {
             Scrollable {
@@ -176,7 +187,14 @@ private extension PanelView {
     @ViewBuilder
     var closedSection: some View {
         let closed = appState.closedCards(limit: Self.closedCardLimit)
-        if !closed.isEmpty {
+        if !closed.isEmpty && !appState.isPro {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionHeader("RECENTLY CLOSED", action: nil, tint: .accent) {}
+                ProLockedRow(title: "Closed servers start again in one click", note: "Part of Portside Pro") {
+                    appState.requestedPage = .pro
+                }
+            }
+        } else if !closed.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 sectionHeader("RECENTLY CLOSED", action: "History ›", tint: .accent) { page = .history }
                 CardGrid(items: closed) { ClosedCard(entry: $0) }
@@ -253,6 +271,9 @@ struct HeaderButton: View {
 // MARK: - Empty
 
 struct EmptyStateView: View {
+    /// Pro: a stopped server stays and starts again in one click. Free: only what is running is listed.
+    var remembers = true
+
     var body: some View {
         VStack(spacing: 8) {
             Image(nsImage: MenuBarIconRenderer.image(MenuBarIconState(), size: NSSize(width: 44, height: 32)))
@@ -261,7 +282,9 @@ struct EmptyStateView: View {
             Text("Nothing running")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text("Start a dev server and it shows up here. When it stops, it stays in your history, one click away from running again.")
+            Text(remembers
+                 ? "Start a dev server and it shows up here. When it stops, it stays in your history, one click away from running again."
+                 : "Start a dev server and it shows up here.")
                 .font(.system(size: 11))
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
