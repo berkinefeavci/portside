@@ -13,7 +13,13 @@ final class LicenseTests: XCTestCase {
     private let testPrivate = Data(base64Encoded: "MC4CAQAwBQYDK2VwBCIEIEk5E7O2dO4olaUK4/ARmgIaFB4UILEyCLZTvTv/odoL")!
 
     private let start = Date(timeIntervalSince1970: 1_800_000_000)
-    private let support = URL(fileURLWithPath: "/tmp/does-not-matter")
+    /// A fresh, empty data folder per test (the bootstrap keeps its decision there too).
+    private func newSupport() -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("portside-license-\(UUID().uuidString)", isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+    private lazy var support = newSupport()
 
     private func freshDefaults() -> UserDefaults {
         let name = "portside-license-tests-\(UUID().uuidString)"
@@ -106,11 +112,11 @@ final class LicenseTests: XCTestCase {
         for key in ProAccess.existingUserDefaults {
             let d = freshDefaults()
             d.set(true, forKey: key)
-            ProAccess.bootstrapIfNeeded(defaults: d, supportDirectory: support, now: start, fileExists: { _ in false })
+            ProAccess.bootstrapIfNeeded(defaults: d, supportDirectory: newSupport(), now: start, fileExists: { _ in false })
             XCTAssertEqual(ProAccess.status(defaults: d, now: start.addingTimeInterval(999 * 86_400), publicKey: testKey), .earlyAdopter, key)
         }
         let byFile = freshDefaults()
-        ProAccess.bootstrapIfNeeded(defaults: byFile, supportDirectory: support, now: start, fileExists: { $0.hasSuffix("/history.json") })
+        ProAccess.bootstrapIfNeeded(defaults: byFile, supportDirectory: newSupport(), now: start, fileExists: { $0.hasSuffix("/history.json") })
         XCTAssertEqual(ProAccess.status(defaults: byFile, publicKey: testKey), .earlyAdopter, "history file from 1.0.x")
     }
 
@@ -123,8 +129,9 @@ final class LicenseTests: XCTestCase {
         XCTAssertEqual(ProAccess.status(defaults: d, now: start.addingTimeInterval(8 * 86_400), publicKey: testKey), .free)
         // And an early user's flag survives the history being cleared.
         let early = freshDefaults()
+        let earlySupport = newSupport()
         early.set(true, forKey: "hasLaunchedBefore")
-        ProAccess.bootstrapIfNeeded(defaults: early, supportDirectory: support, now: start, fileExists: { _ in false })
+        ProAccess.bootstrapIfNeeded(defaults: early, supportDirectory: earlySupport, now: start, fileExists: { _ in false })
         early.removeObject(forKey: "hasLaunchedBefore")
         XCTAssertEqual(ProAccess.status(defaults: early, now: start.addingTimeInterval(500 * 86_400), publicKey: testKey), .earlyAdopter)
     }
@@ -140,5 +147,136 @@ final class LicenseTests: XCTestCase {
     func testPurchaseAndRestoreAddresses() {
         XCTAssertEqual(ProAccess.purchaseURL.absoluteString, "https://portsidemac.com/pro?from=app")
         XCTAssertEqual(ProAccess.restoreURL.absoluteString, "https://portsidemac.com/pro#restore")
+    }
+
+    // MARK: - Sales-day checks (2026-12-10)
+
+    func testPastingToleratesQuotesLabelsAndInvisibleCharacters() throws {
+        let key = try makeLicense(products: 4)
+        for pasted in ["\"\(key)\"", "'\(key)'", "“\(key)”", "`\(key)`", "<\(key)>",
+                       "Key: \(key)", "\u{200B}\(key)\u{FEFF}", "\u{00A0}\(key)\r\n",
+                       "\(key) \(key)", key.lowercased(), "\t\(key.prefix(40))\n\(key.dropFirst(40))"] {
+            XCTAssertTrue(LicenseKey.unlocksThisApp(pasted, publicKey: testKey), pasted.debugDescription)
+        }
+        XCTAssertFalse(LicenseKey.unlocksThisApp(String(key.dropLast(3)), publicKey: testKey), "cut short")
+        XCTAssertFalse(LicenseKey.unlocksThisApp("hello world", publicKey: testKey))
+        XCTAssertFalse(LicenseKey.unlocksThisApp("BEA1-" + String(repeating: "A", count: 122), publicKey: testKey))
+    }
+
+    func testActivationStoresTheCleanKey() throws {
+        let key = try makeLicense(products: 4)
+        let d = freshDefaults()
+        XCTAssertTrue(ProAccess.activate("Key: \"\(key.lowercased())\"\n", defaults: d, publicKey: testKey))
+        XCTAssertEqual(d.string(forKey: ProAccess.licenseKeyDefault), key)
+    }
+
+    func testBase32RoundTrip() {
+        let bytes = (0..<76).map { UInt8(truncatingIfNeeded: $0 &* 37 &+ 11) }
+        XCTAssertEqual(LicenseKey.base32Decode(LicenseKey.base32Encode(bytes)), bytes)
+    }
+
+    /// `defaults delete` after the trial ended: history.json is still there, which used to make the
+    /// next launch treat the Mac as an early user (Pro for free, for good).
+    func testDeletingSettingsAfterTheTrialDoesNotGrantPro() {
+        let d = freshDefaults()
+        ProAccess.bootstrapIfNeeded(defaults: d, supportDirectory: support, now: start, fileExists: { _ in false })
+        let wiped = freshDefaults()
+        ProAccess.bootstrapIfNeeded(defaults: wiped, supportDirectory: support, now: start.addingTimeInterval(20 * 86_400),
+                                    fileExists: { $0.hasSuffix("/history.json") })
+        XCTAssertEqual(ProAccess.status(defaults: wiped, now: start.addingTimeInterval(20 * 86_400), publicKey: testKey), .free)
+        XCTAssertEqual(ProAccess.status(defaults: wiped, now: start.addingTimeInterval(2 * 86_400), publicKey: testKey),
+                       .trial(daysLeft: 5), "the original start is kept")
+    }
+
+    func testEarlyUserKeepsProAfterSettingsAreDeleted() {
+        let d = freshDefaults()
+        d.set(true, forKey: "hasLaunchedBefore")
+        ProAccess.bootstrapIfNeeded(defaults: d, supportDirectory: support, now: start, fileExists: { _ in false })
+        let wiped = freshDefaults()
+        ProAccess.bootstrapIfNeeded(defaults: wiped, supportDirectory: support, now: start, fileExists: { _ in false })
+        XCTAssertEqual(ProAccess.status(defaults: wiped, publicKey: testKey), .earlyAdopter)
+    }
+
+    func testRecordIsBackfilledForAnAlreadyInitializedMac() {
+        let d = freshDefaults()
+        d.set(true, forKey: ProAccess.initializedDefault)
+        d.set(start, forKey: ProAccess.trialStartDefault)
+        ProAccess.bootstrapIfNeeded(defaults: d, supportDirectory: support, now: start, fileExists: { _ in false })
+        XCTAssertEqual(ProAccess.readRecord(support.appendingPathComponent(ProAccess.recordFileName)),
+                       .init(earlyAdopter: false, trialStart: start))
+    }
+
+    func testTrialEndsExactlyAfterSevenDays() {
+        let d = freshDefaults()
+        ProAccess.bootstrapIfNeeded(defaults: d, supportDirectory: support, now: start, fileExists: { _ in false })
+        XCTAssertEqual(ProAccess.status(defaults: d, now: start.addingTimeInterval(7 * 86_400 - 1), publicKey: testKey), .trial(daysLeft: 1))
+        XCTAssertEqual(ProAccess.status(defaults: d, now: start.addingTimeInterval(7 * 86_400), publicKey: testKey), .free)
+        // Setting the clock back after the end reopens the trial window: an offline trial can't tell. Documented, not fixed.
+        XCTAssertEqual(ProAccess.status(defaults: d, now: start.addingTimeInterval(3 * 86_400), publicKey: testKey), .trial(daysLeft: 4))
+    }
+
+    /// Real keys signed with the production private key, passed only through the environment
+    /// (PORTSIDE_PROD_KEY_PORTSIDE, PORTSIDE_PROD_KEY_OTHER); never stored in the repository.
+    func testProductionKeysFromEnvironment() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let good = env["PORTSIDE_PROD_KEY_PORTSIDE"], let other = env["PORTSIDE_PROD_KEY_OTHER"] else {
+            throw XCTSkip("production keys not provided")
+        }
+        XCTAssertTrue(LicenseKey.unlocksThisApp(good))
+        XCTAssertTrue(LicenseKey.unlocksThisApp("  \"\(good.lowercased())\"\n"))
+        XCTAssertFalse(LicenseKey.unlocksThisApp(other), "Healthy Battery / PanelLight key")
+        XCTAssertNotNil(LicenseKey.read(other), "but it is a genuine key")
+        var tampered = Array(good)
+        tampered[good.count - 5] = tampered[good.count - 5] == "A" ? "B" : "A"
+        XCTAssertFalse(LicenseKey.unlocksThisApp(String(tampered)))
+        XCTAssertFalse(LicenseKey.unlocksThisApp(good, publicKey: testKey), "wrong public key")
+    }
+}
+
+/// The free version: Pro actions don't run and point at the Pro page; with Pro (trial included) they do.
+final class ProGateTests: XCTestCase {
+    private var original: URL!
+    private var temp: URL!
+
+    override func setUp() {
+        original = HistoryStore.directory
+        temp = FileManager.default.temporaryDirectory.appendingPathComponent("PortsideGate-\(UUID().uuidString)")
+        HistoryStore.directory = temp
+    }
+
+    override func tearDown() {
+        ProAccess.override = nil
+        HistoryStore.directory = original
+        try? FileManager.default.removeItem(at: temp)
+    }
+
+    @MainActor
+    func testFreeVersionLocksProActions() {
+        ProAccess.override = .free
+        let state = AppState(polling: false)
+        XCTAssertFalse(state.isPro)
+        XCTAssertFalse(state.requirePro())
+        XCTAssertEqual(state.requestedPage, .pro)
+
+        let closed = HistoryEntry(
+            id: "closed", projectName: "Site", projectPath: "/site", port: 5173, framework: .vite, executable: "/bin/echo",
+            arguments: [], environment: [:], displayCommand: "", customCommand: nil,
+            firstSeen: Date(), lastSeen: Date(), lastStopped: Date(), lastStarted: nil, runCount: 1, isPinned: false
+        )
+        state.requestedPage = nil
+        state.reopen(closed)
+        XCTAssertEqual(state.requestedPage, .pro, "starting a closed server again is Pro")
+        XCTAssertNil(state.openStates["closed"], "nothing was started")
+    }
+
+    @MainActor
+    func testTrialAndEarlyUsersPass() {
+        for status in [ProAccess.Status.trial(daysLeft: 1), .earlyAdopter, .licensed] {
+            ProAccess.override = status
+            let state = AppState(polling: false)
+            XCTAssertTrue(state.isPro)
+            XCTAssertTrue(state.requirePro())
+            XCTAssertNil(state.requestedPage)
+        }
     }
 }

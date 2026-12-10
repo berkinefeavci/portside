@@ -39,14 +39,33 @@ enum LicenseKey {
         return out
     }
 
+    /// The key's bytes wherever "BEA1-" starts in the pasted text, so quotes, "Key:" labels, invisible
+    /// characters from mail clients or a repeated paste around it don't matter (the signature still decides).
+    static func keyBytes(_ text: String) -> [UInt8]? {
+        let upper = text.uppercased()
+        guard let start = upper.range(of: prefix) else { return nil }
+        let bytes = base32Decode(String(upper[start.upperBound...]))
+        guard bytes.count >= 76 else { return nil }
+        return Array(bytes.prefix(76))
+    }
+
+    static func base32Encode(_ bytes: [UInt8]) -> String {
+        var out: [UInt8] = []
+        var bits = 0, value = 0
+        for byte in bytes {
+            value = (value << 8) | Int(byte); bits += 8
+            while bits >= 5 { out.append(alphabet[(value >> (bits - 5)) & 31]); bits -= 5 }
+            value &= 0xFF
+        }
+        if bits > 0 { out.append(alphabet[(value << (5 - bits)) & 31]) }
+        return String(decoding: out, as: UTF8.self)
+    }
+
     static func read(_ key: String, publicKey: Data = productionPublicKey) -> Info? {
-        let text = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text.uppercased().hasPrefix(prefix) else { return nil }
-        let bytes = base32Decode(String(text.dropFirst(prefix.count)))
-        guard bytes.count == 76, bytes[0] == 1,
+        guard let bytes = keyBytes(key), bytes[0] == 1,
               let verifier = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKey) else { return nil }
         let payload = Array(bytes[0..<12])
-        guard verifier.isValidSignature(Data(bytes[12...]), for: Data(context + payload)) else { return nil }
+        guard verifier.isValidSignature(Data(bytes[12..<76]), for: Data(context + payload)) else { return nil }
         let day = Int(payload[2]) << 8 | Int(payload[3])
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -115,23 +134,54 @@ enum ProAccess {
 
     /// Runs once per Mac, at launch, before anything creates the data folder or defaults:
     /// an existing user keeps Pro for free for good, a new install starts the 7-day trial.
+    ///
+    /// The decision is also kept in a small file next to the history (`pro-access.plist`): deleting
+    /// Portside's settings alone must neither restart the trial nor, because history.json is still
+    /// there, turn a new user whose trial ended into an early one. Settings win when both exist.
     static func bootstrapIfNeeded(defaults: UserDefaults = .standard, supportDirectory: URL, now: Date = Date(),
                                   fileExists: (String) -> Bool = FileManager.default.fileExists(atPath:)) {
-        guard !defaults.bool(forKey: initializedDefault) else { return }
-        if looksLikeExistingUser(defaults: defaults, supportDirectory: supportDirectory, fileExists: fileExists) {
-            defaults.set(true, forKey: earlyAdopterDefault)
-        } else {
-            defaults.set(now, forKey: trialStartDefault)
+        let recordURL = supportDirectory.appendingPathComponent(recordFileName)
+        if defaults.bool(forKey: initializedDefault) {
+            if !FileManager.default.fileExists(atPath: recordURL.path) {
+                writeRecord(Record(earlyAdopter: defaults.bool(forKey: earlyAdopterDefault),
+                                   trialStart: defaults.object(forKey: trialStartDefault) as? Date), to: recordURL)
+            }
+            return
         }
+        let record = readRecord(recordURL) ?? {
+            looksLikeExistingUser(defaults: defaults, supportDirectory: supportDirectory, fileExists: fileExists)
+                ? Record(earlyAdopter: true, trialStart: nil)
+                : Record(earlyAdopter: false, trialStart: now)
+        }()
+        if record.earlyAdopter { defaults.set(true, forKey: earlyAdopterDefault) }
+        if let start = record.trialStart { defaults.set(start, forKey: trialStartDefault) }
         defaults.set(true, forKey: initializedDefault)
+        writeRecord(record, to: recordURL)
+    }
+
+    static let recordFileName = "pro-access.plist"
+
+    struct Record: Codable, Equatable {
+        var earlyAdopter: Bool
+        var trialStart: Date?
+    }
+
+    static func readRecord(_ url: URL) -> Record? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? PropertyListDecoder().decode(Record.self, from: data)
+    }
+
+    private static func writeRecord(_ record: Record, to url: URL) {
+        guard let data = try? PropertyListEncoder().encode(record) else { return }
+        try? PrivateFiles.write(data, to: url)
     }
 
     /// Stores the key only if it is valid for this app.
     @discardableResult
     static func activate(_ key: String, defaults: UserDefaults = .standard,
                          publicKey: Data = LicenseKey.productionPublicKey) -> Bool {
-        let clean = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard LicenseKey.unlocksThisApp(clean, publicKey: publicKey) else { return false }
+        guard LicenseKey.unlocksThisApp(key, publicKey: publicKey), let bytes = LicenseKey.keyBytes(key) else { return false }
+        let clean = LicenseKey.prefix + LicenseKey.base32Encode(bytes)
         defaults.set(clean, forKey: licenseKeyDefault)
         NotificationCenter.default.post(name: didChange, object: nil)
         return true

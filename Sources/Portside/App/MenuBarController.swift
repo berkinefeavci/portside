@@ -100,6 +100,11 @@ final class MenuBarController: NSObject, NSApplicationDelegate {
     /// portside://activate?key=BEA1-… from the page shown after paying.
     func application(_ application: NSApplication, open urls: [URL]) {
         guard let key = urls.lazy.compactMap(ProAccess.key(fromActivationURL:)).first else { return }
+        // A link that launches Portside could in principle arrive before the panel exists.
+        guard appState != nil, panel != nil else {
+            DispatchQueue.main.async { [weak self] in self?.application(application, open: urls) }
+            return
+        }
         appState.activationResult = ProAccess.activate(key) ? .activated : .invalid
         appState.requestedPage = .pro
         if !(panel.isVisible && panel.alphaValue > 0) { openPanel() }
